@@ -10,7 +10,7 @@ xcodebuild -project Islet.xcodeproj -scheme Islet -configuration Release \
   build
 app=build/DerivedData/Build/Products/Release-iphoneos/Islet.app
 test -x "$app/Islet"
-xcrun lipo -verify_arch arm64 "$app/Islet"
+xcrun lipo "$app/Islet" -verify_arch arm64
 plutil -lint "$app/Info.plist"
 rm -rf build/Payload
 mkdir -p build/Payload
