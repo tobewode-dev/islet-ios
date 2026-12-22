@@ -1,0 +1,27 @@
+name: Islet iOS
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Show toolchain
+        run: xcodebuild -version
+      - name: Test, build and verify iOS package
+        run: bash build.sh
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Islet-iOS-unsigned
+          path: build/Islet-unsigned.ipa
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
