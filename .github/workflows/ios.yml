@@ -3,11 +3,18 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      host:
+        description: Xcode runner
+        required: true
+        type: choice
+        options: [macos-15, macos-15-intel, macos-26, macos-26-intel]
+        default: macos-15
 permissions:
   contents: read
 jobs:
   build:
-    runs-on: macos-15-intel
+    runs-on: ${{ inputs.host || 'macos-15' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
