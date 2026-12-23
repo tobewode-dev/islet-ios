@@ -2,27 +2,30 @@ name: Islet iOS
 on:
   push:
     branches: [main]
-    paths: ["Sources/**", "Tests/**", "Islet.xcodeproj/**", "build.sh"]
+    paths: ["Sources/**", "Tests/**", "Islet.xcodeproj/**", "build.sh", ".github/workflows/ios.yml"]
   workflow_dispatch:
     inputs:
       host:
         description: Xcode runner
         required: true
         type: choice
-        options: [macos-15, macos-15-intel, macos-26, macos-26-intel]
-        default: macos-15
+        options: [macos-latest, macos-15, macos-15-intel, macos-26, macos-26-intel]
+        default: macos-latest
 permissions:
   contents: read
 jobs:
   build:
-    runs-on: ${{ inputs.host || 'macos-15' }}
+    runs-on: ${{ inputs.host || 'macos-latest' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - name: Show toolchain
-        run: xcodebuild -version
+        run: |
+          sw_vers
+          uname -m
+          xcodebuild -version
       - name: Test, build and verify iOS package
         run: bash build.sh
       - name: Upload unsigned IPA
