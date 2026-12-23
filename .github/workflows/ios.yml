@@ -1,8 +1,5 @@
 name: Islet iOS
 on:
-  push:
-    branches: [main]
-    paths: ["Sources/**", "Tests/**", "Islet.xcodeproj/**", "build.sh", ".github/workflows/ios.yml"]
   workflow_dispatch:
     inputs:
       host:
