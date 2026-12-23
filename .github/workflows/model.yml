@@ -1,0 +1,22 @@
+name: Swift checks
+on:
+  push:
+    branches: [main]
+    paths: ["Sources/**", "Tests/main.swift", ".github/workflows/model.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  logic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Parse sources and run workspace data checks
+        run: |
+          swiftc --version
+          swiftc -frontend -parse Sources/*.swift
+          swiftc Sources/Model.swift Tests/main.swift -o "$RUNNER_TEMP/checks"
+          "$RUNNER_TEMP/checks"
