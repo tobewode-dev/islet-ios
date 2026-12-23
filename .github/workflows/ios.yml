@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   build:
-    runs-on: macos-15-intel
+    runs-on: macos-26
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -25,13 +25,6 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
-  screenshots:
-    runs-on: macos-15-intel
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
       - name: Debug simulator layout checks
         run: bash Tests/screens.sh
       - name: Save simulator screens
