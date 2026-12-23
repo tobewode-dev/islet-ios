@@ -15,7 +15,7 @@
 
 在 macOS 安装完整 Xcode 后运行 bash build.sh。脚本先编译并执行 Tests/main.swift 中的数据模型检查，再为 iOS 设备构建 Release、校验 arm64、Info.plist 和压缩包，生成 build/Islet-unsigned.ipa。
 
-推送 main 或从 GitHub Actions 手动运行 Islet iOS 工作流，成功后下载 Islet-2.0-iOS-unsigned 产物并解压。工作流只读取源码，不使用 Apple 密钥。未签名 IPA 必须按 Apple 的设备安装要求重新签名才能在普通 iPhone 上运行。
+推送到 main 不会自动打包 IPA。源码变更仍会触发 Swift 语法和数据模型检查。如需在 GitHub 上自行打包，可在 Actions 中选择 Islet iOS，点击 Run workflow 手动运行。成功后下载 Islet-2.0-iOS-unsigned 产物并解压。工作流只读取源码，不使用 Apple 密钥。未签名 IPA 必须按 Apple 的设备安装要求重新签名才能在普通 iPhone 上运行。
 
 ## 手动验收
 
