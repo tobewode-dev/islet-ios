@@ -86,6 +86,7 @@ final class Library: ObservableObject {
         var new = page
         new.id = UUID()
         new.title = page.name + " · 副本"
+        new.journalDay = nil
         new.blocks = new.blocks.map { var b = $0; b.id = UUID(); return b }
         add(new,parent:page.parent)
     }
@@ -117,5 +118,16 @@ struct IsletApp: App {
                 } message: { Text(library.error ?? "") }
                 .onChange(of:phase) { _,next in if next != .active { library.schedule(immediately:true) } }
         }
+    }
+}
+
+extension Library {
+    func journal(_ date: Date) {
+        if let p = book.journal(on:date) { open(p.id); return }
+        var p = Blueprint.day.page
+        p.journalDay = date
+        p.title = date.formatted(.dateTime.month().day().weekday().locale(Locale(identifier:"zh_CN")))
+        for i in p.blocks.indices where p.blocks[i].kind == .todo { p.blocks[i].due = date }
+        add(p)
     }
 }

@@ -27,3 +27,22 @@ precondition((try? duplicate.validated()) == nil)
 let templates = Book(pages:Blueprint.allCases.map(\.page))
 _ = try templates.validated()
 print("Passed Islet model checks")
+let legacy = try JSONSerialization.jsonObject(with:encoded) as! [String:Any]
+let oldPage = (legacy["pages"] as! [[String:Any]])[0]
+precondition(oldPage["journalDay"] == nil && oldPage["coverImage"] == nil)
+precondition(restored.pages[0].hideCover == nil)
+let date = Date()
+var journal = Blueprint.day.page
+journal.journalDay = date
+journal.coverImage = Data([1,2,3])
+var calendarBook = Book(pages:[journal])
+precondition(calendarBook.journal(on:date)?.id == journal.id)
+var task = calendarBook.due(on:date)[0].block
+task.due = Calendar.current.date(byAdding:.day,value:-1,to:date)
+calendarBook.revise(task)
+precondition(calendarBook.overdue(asOf:date).count == 1 && calendarBook.due(on:date).isEmpty)
+calendarBook.setStage(task.id,.done)
+precondition(calendarBook.overdue(asOf:date).isEmpty)
+let persisted = try JSONDecoder().decode(Book.self,from:JSONEncoder().encode(calendarBook)).validated()
+precondition(persisted == calendarBook)
+print("Passed notebook, calendar and rescheduling checks")

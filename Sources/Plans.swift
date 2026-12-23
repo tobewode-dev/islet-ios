@@ -1,12 +1,55 @@
 import SwiftUI
-
 extension Stage {
     var color: Color {
         switch self {
-        case .pending: return .secondary
-        case .doing: return .orange
-        case .done: return .teal
+        case .pending: return .dim
+        case .doing: return .ember
+        case .done: return .adaptive(0x37735B,0x80C6A7)
         }
+    }
+}
+struct StageMark: View {
+    var stage: Stage
+    var body: some View {
+        Text(stage.rawValue).font(.caption.weight(.medium)).foregroundStyle(stage.color).lineLimit(1)
+            .padding(.horizontal,9).padding(.vertical,5).background(stage.color.opacity(0.09),in:Capsule())
+            .fixedSize().frame(minHeight:40).contentShape(Rectangle())
+    }
+}
+struct TaskDetails: View {
+    @EnvironmentObject var library: Library
+    @Environment(\.dismiss) var dismiss
+    @State var block: Block
+    @State private var calendar = false
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment:.leading,spacing:17) {
+                    TextField("待办事项",text:$block.text,axis:.vertical)
+                        .font(.title3.weight(.semibold)).fixedSize(horizontal:false,vertical:true).padding().folio()
+                    Picker("进度",selection:$block.stage) {
+                        ForEach(Stage.allCases) { stage in Text(stage.rawValue).tag(stage) }
+                    }.pickerStyle(.segmented)
+                    Text(block.due?.formatted(.dateTime.year().month().day().weekday()) ?? "暂未安排日期").font(.headline)
+                    TagWrap {
+                        Button("今天") { block.due = Date() }
+                        Button("明天") { block.due = Calendar.current.date(byAdding:.day,value:1,to:.now) }
+                        Button("选日期") { calendar.toggle() }
+                        Button("清除日期") { block.due = nil; calendar = false }
+                    }.buttonStyle(.bordered).buttonBorderShape(.capsule)
+                    if calendar {
+                        DatePicker("日期",selection:Binding(get:{block.due ?? Date()},set:{block.due = $0}),displayedComponents:.date)
+                            .datePickerStyle(.graphical).padding(4).folio()
+                    }
+                }.padding(20)
+            }.background(Color.paper).navigationTitle("编辑待办").navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement:.cancellationAction) { Button("取消") { dismiss() } }
+                    ToolbarItem(placement:.confirmationAction) {
+                        Button("完成") { library.book.revise(block); dismiss() }
+                    }
+                }
+        }.presentationDetents([.large])
     }
 }
 struct Board: View {
@@ -14,11 +57,23 @@ struct Board: View {
     @Environment(\.accessibilityReduceMotion) var reduce
     @State private var hover: Stage?
     @State private var selected: UUID?
+    @State private var filter = 0
+    @AppStorage("islet.board") private var lanes = true
+    @State private var editing: Item?
+    var items: [Item] {
+        let source: [Item]
+        switch filter {
+        case 1: source = library.book.due(on:.now)
+        case 2: source = library.book.overdue(asOf:.now)
+        case 3: source = library.book.tasks.filter { $0.block.due == nil && $0.block.stage != .done }
+        default: source = library.book.tasks
+        }
+        return source.filter { selected == nil || $0.page == selected }
+    }
     var body: some View {
-        let items = library.book.tasks.filter { selected == nil || $0.page == selected }
-        VStack(alignment:.leading,spacing:14) {
+        VStack(alignment:.leading,spacing:15) {
             HStack {
-                Text("任务看板").font(.largeTitle.bold())
+                Text("任务").font(.printTitle(32).bold()).foregroundStyle(Color.ink)
                 Spacer()
                 Menu {
                     Button("所有页面") { selected = nil }
@@ -29,37 +84,53 @@ struct Board: View {
                     Label(library.book.live.first { $0.id == selected }?.name ?? "所有页面",systemImage:"line.3.horizontal.decrease.circle")
                         .font(.subheadline).lineLimit(1)
                 }
-            }.padding(.horizontal,18)
-            Text("长按拖动任务，或轻点卡片右上角切换进度。").font(.caption).foregroundStyle(.secondary).padding(.horizontal,18)
-            ScrollView(.horizontal) {
-                HStack(spacing:12) {
-                    ForEach(Stage.allCases) { stage in
-                        column(stage,items.filter { $0.block.stage == stage })
-                            .containerRelativeFrame(.horizontal) { width,_ in min(308,width*0.81) }
-                    }
-                }.scrollTargetLayout()
-            }.contentMargins(.horizontal,18,for:.scrollContent).scrollTargetBehavior(.viewAligned).scrollIndicators(.hidden)
-        }.padding(.top,12)
+                Button { withAnimation(reduce ? nil : .snappy) { lanes.toggle() } } label: {
+                    Image(systemName:lanes ? "list.bullet" : "rectangle.3.group").frame(width:34,height:40)
+                }.accessibilityLabel(lanes ? "切换为列表" : "切换为看板")
+            }.padding(.horizontal,19)
+            Picker("筛选任务",selection:$filter) {
+                Text("全部").tag(0); Text("今天").tag(1); Text("逾期").tag(2); Text("未排期").tag(3)
+            }.pickerStyle(.segmented).padding(.horizontal,19)
+            if items.isEmpty {
+                ContentUnavailableView("这里没有待办",systemImage:"checkmark.circle",description:Text("切换筛选条件，或用右上角的勾号添加。"))
+                    .frame(maxHeight:.infinity)
+            } else if lanes {
+                ScrollView(.horizontal) {
+                    HStack(spacing:14) {
+                        ForEach(Stage.allCases) { stage in
+                            column(stage,items.filter { $0.block.stage == stage })
+                                .containerRelativeFrame(.horizontal) { width,_ in min(334,width*0.84) }
+                        }
+                    }.scrollTargetLayout()
+                }.contentMargins(.horizontal,19,for:.scrollContent).scrollTargetBehavior(.viewAligned).scrollIndicators(.hidden)
+            } else {
+                ScrollView {
+                    LazyVStack(spacing:11) {
+                        ForEach(items.sorted { ($0.block.due ?? .distantFuture) < ($1.block.due ?? .distantFuture) }) { item in
+                            TaskCard(item:item) { editing = item }
+                        }
+                    }.padding(.horizontal,19).padding(.bottom,18)
+                }
+            }
+        }.padding(.top,12).sheet(item:$editing) { item in TaskDetails(block:item.block) }
     }
     func column(_ stage: Stage,_ items: [Item]) -> some View {
-        VStack(spacing:14) {
+        VStack(spacing:12) {
             HStack {
                 Label(stage.rawValue,systemImage:stage.symbol).font(.headline).foregroundStyle(stage.color)
                 Spacer()
-                Text("\(items.count)").font(.subheadline.monospacedDigit().bold()).contentTransition(.numericText())
-            }.padding(.horizontal,6)
+                Text("\(items.count)").font(.subheadline.monospacedDigit().bold()).foregroundStyle(stage.color).contentTransition(.numericText())
+            }.padding(.horizontal,5)
             ScrollView {
-                LazyVStack(spacing:12) {
-                    ForEach(items) { item in
-                        TaskCard(item:item).draggable(item.id.uuidString)
-                    }
+                LazyVStack(spacing:11) {
+                    ForEach(items) { item in TaskCard(item:item) { editing = item }.draggable(item.id.uuidString) }
                     if items.isEmpty {
-                        Text("暂无任务").font(.subheadline).foregroundStyle(.secondary).padding(.vertical,40).frame(maxWidth:.infinity)
+                        Text("拖动到这里").font(.subheadline).foregroundStyle(.secondary).padding(.vertical,40).frame(maxWidth:.infinity)
                             .background(RoundedRectangle(cornerRadius:16).stroke(.secondary.opacity(0.3),style:StrokeStyle(lineWidth:1,dash:[6,5])))
                     }
                 }
             }.scrollIndicators(.hidden)
-        }.padding(12).background(stage.color.opacity(hover == stage ? 0.2 : 0.065),in:RoundedRectangle(cornerRadius:23))
+        }.padding(12).padding(.top,4).background(stage.color.opacity(hover == stage ? 0.18 : 0.07),in:RoundedRectangle(cornerRadius:22))
             .contentShape(Rectangle())
             .dropDestination(for:String.self) { strings,_ in
                 guard let raw = strings.first,let id = UUID(uuidString:raw),library.book.tasks.contains(where:{ $0.id == id }) else { return false }
@@ -74,60 +145,99 @@ struct TaskCard: View {
     @EnvironmentObject var library: Library
     @Environment(\.accessibilityReduceMotion) var reduce
     let item: Item
+    var edit: () -> Void
     var body: some View {
-        VStack(alignment:.leading,spacing:11) {
-            HStack(alignment:.top,spacing:8) {
-                Button { change(item.block.stage == .done ? .pending : .done) } label: {
-                    Image(systemName:item.block.stage.symbol).font(.title3).foregroundStyle(item.block.stage.color)
-                }.accessibilityLabel("切换完成状态")
-                Button { library.open(item.page) } label: {
-                    Text(item.block.text.isEmpty ? "无标题待办" : item.block.text).strikethrough(item.block.stage == .done).multilineTextAlignment(.leading).lineLimit(4)
-                        .frame(maxWidth:.infinity,alignment:.leading).font(.body.weight(.medium))
-                }.buttonStyle(Bounce())
-                Menu {
-                    ForEach(Stage.allCases) { stage in Button(stage.rawValue,systemImage:stage.symbol) { change(stage) } }
-                    Button("打开原页面",systemImage:"arrow.up.right") { library.open(item.page) }
-                } label: { Image(systemName:"ellipsis").padding(.vertical,7).padding(.horizontal,3) }.accessibilityLabel("更改状态")
+        VStack(alignment:.leading,spacing:6) {
+            HStack(spacing:5) {
+                Tick(stage:item.block.stage) {
+                    withAnimation(reduce ? nil : .snappy) { library.book.setStage(item.id,item.block.stage == .done ? .pending : .done) }
+                }
+                Button(action:edit) {
+                    Text(item.block.text.isEmpty ? "无标题待办" : item.block.text).strikethrough(item.block.stage == .done)
+                        .font(.body.weight(.medium)).foregroundStyle(Color.ink).multilineTextAlignment(.leading).frame(maxWidth:.infinity,alignment:.leading)
+                }
+                Button(action:edit) { Image(systemName:"ellipsis").foregroundStyle(Color.dim).frame(width:32,height:40) }.accessibilityLabel("编辑任务")
             }
             HStack {
-                Label(item.source,systemImage:"doc.text").lineLimit(1)
+                Button { library.open(item.page) } label: { Label(item.source,systemImage:"doc.text").lineLimit(1) }
                 Spacer()
                 if let due = item.block.due {
-                    Text(due,format:.dateTime.month().day()).foregroundStyle(due < Calendar.current.startOfDay(for:Date()) && item.block.stage != .done ? Color.red : .secondary)
+                    Text(due,format:.dateTime.month().day()).foregroundStyle(due < Calendar.current.startOfDay(for:Date()) && item.block.stage != .done ? Color.ember : .dim)
                 }
-            }.font(.caption).foregroundStyle(.secondary)
-        }.padding(15).background(Color.card,in:RoundedRectangle(cornerRadius:17))
-            .sensoryFeedback(.selection,trigger:item.block.stage)
-    }
-    func change(_ stage: Stage) {
-        withAnimation(reduce ? nil : .spring(duration:0.42)) { library.book.setStage(item.id,stage) }
+            }.font(.caption).foregroundStyle(Color.dim).padding(.horizontal,10)
+        }.padding(.horizontal,8).padding(.top,6).padding(.bottom,15).folio(16).buttonStyle(Bounce())
     }
 }
 struct Agenda: View {
     @EnvironmentObject var library: Library
     @State private var day = Date()
     @State private var add = false
+    @State private var editing: Item?
+    @Environment(\.accessibilityReduceMotion) var reduce
+    private var cal: Calendar { var cal = Calendar.current; cal.firstWeekday = 2; return cal }
+    private var beginning: Date { cal.dateInterval(of:.month,for:day)?.start ?? day }
+    private var dates: [Date] {
+        let pad = (cal.component(.weekday,from:beginning)+5)%7
+        let count = cal.range(of:.day,in:.month,for:day)?.count ?? 31
+        let size = ((pad + count + 6)/7) * 7
+        return (0..<size).compactMap { cal.date(byAdding:.day,value:$0-pad,to:beginning) }
+    }
     var body: some View {
-        let items = library.book.tasks.filter { item in item.block.due.map { Calendar.current.isDate($0,inSameDayAs:day) } == true }
+        let items = library.book.due(on:day)
         ScrollView {
-            VStack(alignment:.leading,spacing:15) {
+            VStack(alignment:.leading,spacing:16) {
                 HStack {
-                    Text("日历").font(.largeTitle.bold())
+                    Text(day,format:.dateTime.year().month(.wide)).font(.printTitle(26).bold()).foregroundStyle(Color.ink)
                     Spacer()
-                    Button("今天") { day = Date() }.buttonStyle(.bordered).buttonBorderShape(.capsule)
+                    Button("今天") { day = .now }.font(.subheadline)
+                    ForEach([-1,1],id:\.self) { n in
+                        Button {
+                            withAnimation(reduce ? nil : .snappy) { day = cal.date(byAdding:.month,value:n,to:day) ?? day }
+                        } label: { Image(systemName:n == 1 ? "chevron.right" : "chevron.left").frame(width:32,height:40) }
+                            .accessibilityLabel(n == 1 ? "下一月" : "上一月")
+                    }
                 }
-                DatePicker("选择日期",selection:$day,displayedComponents:.date)
-                    .datePickerStyle(.graphical).padding(8).background(Color.card,in:RoundedRectangle(cornerRadius:22))
+                month
                 HStack {
-                    Text(day,format:.dateTime.month(.wide).day()).font(.headline)
-                    Text("· \(items.count) 项").foregroundStyle(.secondary)
+                    Text(day,format:.dateTime.month().day().weekday()).font(.headline).foregroundStyle(Color.ink)
                     Spacer()
-                    Button("添加",systemImage:"plus.circle.fill") { add = true }
+                    Button("添加任务",systemImage:"plus") { add = true }.font(.subheadline)
                 }
-                if items.isEmpty { ContentUnavailableView("这一天很空闲",systemImage:"sun.max",description:Text("给自己安排一件喜欢的事吧。")) }
-                ForEach(items) { item in TaskCard(item:item) }
-            }.padding(18).frame(maxWidth:680)
+                Button { library.journal(day) } label: {
+                    HStack(spacing:12) {
+                        Island(index:1,moving:false).frame(width:56,height:46).clipShape(RoundedRectangle(cornerRadius:9))
+                        Text(library.book.journal(on:day)?.name ?? "写这一天的手记").font(.subheadline.weight(.medium)).foregroundStyle(Color.ink).lineLimit(2)
+                        Spacer()
+                        Image(systemName:"arrow.up.right").foregroundStyle(Color.dim)
+                    }.padding(12).folio(16)
+                }.buttonStyle(Bounce())
+                ForEach(items) { item in TaskCard(item:item) { editing = item } }
+                if items.isEmpty { Text("当天暂无任务").font(.subheadline).foregroundStyle(Color.dim) }
+            }.padding(19).frame(maxWidth:680)
         }.sheet(isPresented:$add) { NewTask(date:day) }
+            .sheet(item:$editing) { item in TaskDetails(block:item.block) }
+    }
+    var month: some View {
+        let jobs = Dictionary(grouping:library.book.tasks.compactMap { $0.block.due },by:{ cal.startOfDay(for:$0) })
+        let journals = Set(library.book.live.compactMap { $0.journalDay }.map { cal.startOfDay(for:$0) })
+        return LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:0),count:7),spacing:5) {
+            ForEach(["一","二","三","四","五","六","日"],id:\.self) { d in Text(d).font(.caption).foregroundStyle(Color.dim) }
+            ForEach(dates,id:\.self) { date in
+                let selected = cal.isDate(date,inSameDayAs:day)
+                let sameMonth = cal.isDate(date,equalTo:day,toGranularity:.month)
+                Button { withAnimation(reduce ? nil : .snappy) { day = date } } label: {
+                    VStack(spacing:3) {
+                        Text("\(cal.component(.day,from:date))").font(.system(size:16,weight:cal.isDateInToday(date) ? .bold : .regular,design:.rounded))
+                            .foregroundStyle(selected ? Color.paper : (cal.isDateInToday(date) ? Color.ember : Color.ink))
+                        HStack(spacing:2) {
+                            if jobs[date] != nil { Circle().fill(Color.ember).frame(width:4,height:4) }
+                            if journals.contains(date) { Circle().fill(selected ? Color.paper : Color.ink).frame(width:4,height:4) }
+                        }.frame(height:4)
+                    }.frame(maxWidth:.infinity,minHeight:40).background(selected ? Color.ink : Color.clear,in:RoundedRectangle(cornerRadius:13))
+                        .opacity(sameMonth ? 1 : 0.31).contentShape(Rectangle())
+                }.buttonStyle(Bounce()).accessibilityLabel(date.formatted(date:.complete,time:.omitted))
+            }
+        }.padding(12).folio()
     }
 }
 struct NewTask: View {

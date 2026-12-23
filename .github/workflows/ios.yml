@@ -20,8 +20,25 @@ jobs:
       - name: Upload unsigned IPA
         uses: actions/upload-artifact@v4
         with:
-          name: Islet-iOS-unsigned
+          name: Islet-2.0-iOS-unsigned
           path: build/Islet-unsigned.ipa
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
+  screenshots:
+    runs-on: macos-15-intel
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Debug simulator layout checks
+        run: bash Tests/screens.sh
+      - name: Save simulator screens
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Islet-screens
+          path: build/screens/*.png
+          if-no-files-found: warn
+          retention-days: 7

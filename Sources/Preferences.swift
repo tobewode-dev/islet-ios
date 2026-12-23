@@ -17,7 +17,7 @@ struct Preferences: View {
                     HStack(spacing:14) {
                         Image(systemName:"sailboat.fill").font(.title).foregroundStyle(.white).frame(width:60,height:60).background(Palette.at(accent).ink.gradient,in:RoundedRectangle(cornerRadius:16))
                         VStack(alignment:.leading,spacing:6) {
-                            Text("屿笺 · Islet").font(.headline)
+                            Text("屿笺 · Islet 2.0").font(.headline)
                             Text("\(library.book.live.count) 个页面 · \(library.book.tasks.count) 项待办").font(.subheadline).foregroundStyle(.secondary)
                         }
                     }.padding(.vertical,5)
@@ -36,7 +36,7 @@ struct Preferences: View {
                                 Circle().fill(Palette.at(i).ink).frame(width:34,height:34).overlay {
                                     if accent == i { Image(systemName:"checkmark").bold().foregroundStyle(.white) }
                                 }
-                            }.buttonStyle(Bounce()).accessibilityLabel(["青碧","珊瑚","鸢紫","松绿"][i])
+                            }.buttonStyle(Bounce()).accessibilityLabel(["深海","珊瑚","鸢紫","松绿"][i])
                         }
                     }
                 }
@@ -93,15 +93,15 @@ struct Guide: View {
     var body: some View {
         List {
             Section("整理页面") {
-                Text("轻点底部加号选择模板。页面标题旁可更换图标，封面右下角可切换风景。用空格分隔多个标签。")
+                Text("轻点底部加号选择模板。轻点标题更换图标、风景或照片，也可以隐藏封面。用空格分隔多个标签。")
                 Text("从页面末尾新建子页面。也可以在页面右上角的菜单中移动到其他页面。")
             }
             Section("编辑内容") {
-                Text("点进任意一段文字，用底部工具条在它后面添加内容块。轻点块右侧的省略号切换类型，左滑复制或删除。点右上角的排序，再拖动把手。")
+                Text("点进任意一段文字，用底部工具条在它后面添加内容块。长按内容块或点编辑中的省略号，切换类型、复制或删除。右上角菜单内可以拖动排序。书本按钮可切换沉浸阅读。")
                 Text("用页面链接串起相关笔记，被引用的页面底部会列出链接来源。Markdown 分享仅含文字与图片说明，完整图片请用备份导出。")
             }
             Section("安排任务") {
-                Text("待办块会自动加入看板。设定日期后，任务也会出现在日历中。点任务文字返回原页面，点状态图标完成任务。")
+                Text("待办块会自动加入看板。设定日期后，任务也会出现在日历中。点任务文字可调整日期和进度，点下方页面名称返回原页面。日历中橙点代表任务，深色或浅色小点代表手记。")
             }
             Section("示例内容") { Text("首次打开时包含旅行、阅读和灵感示例。长按页面列表中的示例即可移至回收站。") }
         }.navigationTitle("使用指南")

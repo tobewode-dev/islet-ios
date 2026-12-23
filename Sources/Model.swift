@@ -56,6 +56,9 @@ struct Page: Identifiable, Codable, Equatable {
     var removed = false
     var updated = Date()
     var blocks = [Block(.text)]
+    var coverImage: Data?
+    var hideCover: Bool?
+    var journalDay: Date?
     var name: String { title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "无标题" : title }
     var labels: [String] { tags.split(whereSeparator: { " ,，#\n".contains($0) }).map(String.init) }
     var tasks: [Block] { blocks.filter { $0.kind == .todo } }
@@ -172,6 +175,36 @@ enum Blueprint: String, CaseIterable, Identifiable {
         case .project: return Page(title:rawValue,icon:"flag.fill",cover:0,tags:"项目",blocks:[Block(.highlight,"目标与交付成果"),Block(.text),Block(.heading,"里程碑"),Block(.todo,"明确范围"),Block(.todo,"完成初稿"),Block(.todo,"验收与复盘")])
         case .reading: return Page(title:rawValue,icon:"book.fill",cover:3,tags:"阅读",blocks:[Block(.heading,"作者与书名"),Block(.text),Block(.heading,"摘录"),Block(.quote),Block(.heading,"我的想法"),Block(.text)])
         case .week: return Page(title:rawValue,icon:"calendar",cover:1,tags:"复盘",blocks:[Block(.heading,"本周收获"),Block(.bullet),Block(.heading,"遇到的困难"),Block(.text),Block(.heading,"下周计划"),Block(.todo)])
+        }
+    }
+}
+
+extension Page {
+    var words: Int { blocks.reduce(0) { $0 + $1.text.count } }
+    var progress: String {
+        let work = tasks
+        return work.isEmpty ? "\(words) 字" : "\(work.filter { $0.stage == .done }.count)/\(work.count) 项"
+    }
+}
+extension Book {
+    func journal(on day: Date) -> Page? {
+        live.first { p in p.journalDay.map { Calendar.current.isDate($0,inSameDayAs:day) } == true }
+    }
+    func due(on day: Date) -> [Item] {
+        tasks.filter { item in item.block.due.map { Calendar.current.isDate($0,inSameDayAs:day) } == true }
+    }
+    func overdue(asOf day: Date) -> [Item] {
+        let limit = Calendar.current.startOfDay(for:day)
+        return tasks.filter { $0.block.stage != .done && ($0.block.due ?? .distantFuture) < limit }
+            .sorted { ($0.block.due ?? .distantFuture) < ($1.block.due ?? .distantFuture) }
+    }
+    mutating func revise(_ b: Block) {
+        for p in pages.indices where !pages[p].removed {
+            if let i = pages[p].blocks.firstIndex(where: { $0.id == b.id && $0.kind == .todo }) {
+                pages[p].blocks[i] = b
+                pages[p].updated = Date()
+                return
+            }
         }
     }
 }
