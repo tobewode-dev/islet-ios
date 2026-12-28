@@ -2,7 +2,7 @@ import SwiftUI
 import PhotosUI
 
 private enum Sheet: String, Identifiable {
-    case details, sort, child, link, outline, type
+    case details, sort, child, link, outline, type, drafts, find, publish, membership
     var id: String { rawValue }
 }
 enum Change { case delete, duplicate, convert(Kind) }
@@ -19,6 +19,7 @@ struct Editor: View {
     @State private var photo: PhotosPickerItem?
     @State private var loading = false
     @State private var reading = false
+    @State private var quiet = false
     @State private var jump: UUID?
     @State private var taskEdit: Block?
     @State private var shown = false
@@ -32,13 +33,16 @@ struct Editor: View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment:.leading,spacing:0) {
-                    header
-                    article
-                    footer
+                    if !quiet { header }
+                    article.padding(.top,quiet ? 18 : 0)
+                    if !quiet { footer }
                 }.frame(maxWidth:740,alignment:.leading).padding(.bottom,50)
             }
             .scrollDismissesKeyboard(.interactively)
-            .safeAreaInset(edge:.bottom,spacing:0) { if !reading { insertBar.transition(.move(edge:.bottom).combined(with:.opacity)) } }
+            .safeAreaInset(edge:.bottom,spacing:0) {
+                if quiet { quietBar }
+                else if !reading { insertBar.transition(reduce ? .opacity : .move(edge:.bottom).combined(with:.opacity)) }
+            }
             .onChange(of:jump) { _,id in
                 guard let id else { return }
                 DispatchQueue.main.asyncAfter(deadline:.now()+0.28) {
@@ -54,6 +58,10 @@ struct Editor: View {
         .toolbar { tools }
         .sheet(item:$panel) { target in
             switch target {
+            case .drafts: DraftList(page:$page)
+            case .find: FindInPage(page:$page,jump:$jump)
+            case .publish: PublishSheet(pages:[page])
+            case .membership: PageMembership(pageID:page.id)
             case .details: PageDetails(page:$page)
             case .sort: BlockOrder(page:$page)
             case .child: Templates(parent:page.id)
@@ -89,6 +97,8 @@ struct Editor: View {
             #if DEBUG && targetEnvironment(simulator)
             let mode = ProcessInfo.processInfo.environment["ISLET_SCREEN"]
             if mode == "reader" { reading = true }
+            if mode == "quiet" { quiet = true }
+            if mode == "drafts" { page.checkpoint("手动留稿"); panel = .drafts }
             if mode == "keyboard" { focus = page.blocks.first?.id }
             #endif
             if page.title.isEmpty && page.words == 0 { panel = .details }
@@ -109,6 +119,7 @@ struct Editor: View {
                         Text(page.updated,format:.dateTime.year().month().day())
                         Circle().frame(width:3,height:3)
                         Text("\(page.words) 字")
+                        if page.finished == true { Image(systemName:"checkmark.seal.fill").foregroundStyle(Color.ember).accessibilityLabel("定稿") }
                         Spacer(minLength:1)
                         if !reading { Image(systemName:"pencil").font(.subheadline) }
                     }.font(.caption).foregroundStyle(Color.dim).fixedSize(horizontal:false,vertical:true)
@@ -164,6 +175,10 @@ struct Editor: View {
     }
     @ToolbarContentBuilder var tools: some ToolbarContent {
         ToolbarItemGroup(placement:.topBarTrailing) {
+            if quiet {
+                Button { panel = .type } label: { Image(systemName:"textformat.size") }.accessibilityLabel("排版")
+                Button("退出专注") { withAnimation(motion) { quiet = false } }
+            } else {
             if !reading {
                 Button { page.starred.toggle() } label: {
                     Image(systemName:page.starred ? "bookmark.fill" : "bookmark").foregroundStyle(page.starred ? Color.ember : .ink)
@@ -181,6 +196,12 @@ struct Editor: View {
             }.accessibilityLabel(reading ? "编辑" : "沉浸阅读")
             if !reading {
                 Menu {
+                    Button("专注写作",systemImage:"viewfinder") { withAnimation(motion) { quiet = true } }
+                    Button("查找与替换",systemImage:"magnifyingglass") { focus = nil; panel = .find }
+                    Button("历史文稿",systemImage:"clock.arrow.circlepath") { focus = nil; panel = .drafts }
+                    Button("收录到文集",systemImage:"books.vertical") { panel = .membership }
+                    Button(page.finished == true ? "改为草稿" : "标为定稿",systemImage:"checkmark.seal") { page.finished = page.finished != true }
+                    Divider()
                     Button("标题、标签与封面",systemImage:"paintpalette") { panel = .details }
                     Button("文字排版",systemImage:"textformat.size") { panel = .type }
                     Button("拖动排序",systemImage:"arrow.up.arrow.down") { remember(); panel = .sort }
@@ -188,6 +209,7 @@ struct Editor: View {
                         if let old = history.popLast() { undo(old) }
                     }.disabled(history.isEmpty)
                     Divider()
+                    Button("导出 PDF 或 Markdown",systemImage:"doc.richtext") { focus = nil; panel = .publish }
                     ShareLink(item:page.markdown(in:library.book.live)) { Label("分享 Markdown 文本",systemImage:"square.and.arrow.up") }
                     Button("制作副本",systemImage:"doc.on.doc") { library.copy(page) }
                     Menu("移动到",systemImage:"folder") {
@@ -198,7 +220,22 @@ struct Editor: View {
                     Button("移至回收站",systemImage:"trash",role:.destructive) { showingDelete = true }
                 } label: { Image(systemName:"ellipsis.circle") }.accessibilityLabel("页面操作")
             }
+            }
         }
+    }
+    private var quietBar: some View {
+        HStack(spacing:6) {
+            Text("\(page.words) 字").font(.subheadline.monospacedDigit()).foregroundStyle(Color.dim)
+                .contentTransition(.numericText())
+            Spacer()
+            Button { insert(Block(.text)) } label: { Image(systemName:"plus").frame(width:44,height:44) }.accessibilityLabel("添加段落")
+            Button { panel = .outline } label: { Image(systemName:"list.bullet.indent").frame(width:44,height:44) }.accessibilityLabel("目录")
+            if focus != nil {
+                Button { focus = nil } label: {
+                    Image(systemName:"keyboard.chevron.compact.down").frame(width:44,height:44)
+                }.accessibilityLabel("收起键盘")
+            }
+        }.padding(.horizontal,19).padding(.vertical,5).frame(maxWidth:700).frame(maxWidth:.infinity).background(.regularMaterial)
     }
     func tool(_ symbol:String,_ name:String,_ action:@escaping () -> Void) -> some View {
         Button(action:action) {

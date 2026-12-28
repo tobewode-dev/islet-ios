@@ -67,6 +67,15 @@ final class Library: ObservableObject {
         return Binding(get:{ self.book.pages.first { $0.id == id } ?? initial },set:{ page in
             guard let i = self.book.pages.firstIndex(where:{ $0.id == id }) else { return }
             var edited = page
+            var old = self.book.pages[i]
+            // Coalesce typing into at most one automatic snapshot per ten minutes.
+            if old.drafts == edited.drafts,
+               old.versions.first.map({ Date().timeIntervalSince($0.date) >= 600 }) ?? true,
+               old.words > 0 || !old.title.isEmpty,
+               old.title != page.title || old.blocks != page.blocks {
+                old.checkpoint("自动留稿")
+                edited.drafts = old.drafts
+            }
             edited.updated = Date()
             self.book.pages[i] = edited
         })
@@ -87,6 +96,8 @@ final class Library: ObservableObject {
         new.id = UUID()
         new.title = page.name + " · 副本"
         new.journalDay = nil
+        new.drafts = nil
+        new.finished = nil
         new.blocks = new.blocks.map { var b = $0; b.id = UUID(); return b }
         add(new,parent:page.parent)
     }
@@ -129,5 +140,31 @@ extension Library {
         p.title = date.formatted(.dateTime.month().day().weekday().locale(Locale(identifier:"zh_CN")))
         for i in p.blocks.indices where p.blocks[i].kind == .todo { p.blocks[i].due = date }
         add(p)
+    }
+}
+
+extension Library {
+    func volumeBinding(_ id: UUID) -> Binding<Manuscript>? {
+        guard let initial = book.volumes.first(where:{ $0.id == id }) else { return nil }
+        return Binding(get:{ self.book.volumes.first { $0.id == id } ?? initial },set:{ value in
+            guard let i = self.book.volumes.firstIndex(where:{ $0.id == id }) else { return }
+            self.book.volumes[i] = value
+        })
+    }
+    func openChapter(_ pageID: UUID, in id: UUID) {
+        if let volume = volumeBinding(id), volume.wrappedValue.order.contains(pageID) {
+            volume.wrappedValue.lastChapter = pageID
+        }
+        open(pageID)
+    }
+    func makeVolume(_ value: Manuscript, plan: CollectionPlan) {
+        book.create(value,plan:plan)
+        open(value.id)
+    }
+    func addChapter(_ value: Page, to id: UUID) {
+        guard let volume = volumeBinding(id) else { return }
+        volume.wrappedValue.include(value.id)
+        volume.wrappedValue.lastChapter = value.id
+        add(value)
     }
 }

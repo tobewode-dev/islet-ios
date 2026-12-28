@@ -57,7 +57,10 @@ struct Board: View {
     @Environment(\.accessibilityReduceMotion) var reduce
     @State private var hover: Stage?
     @State private var selected: UUID?
-    @State private var filter = 0
+    @State private var filter: Int
+    init(overdueFirst: Bool = false) {
+        _filter = State(initialValue:overdueFirst ? 2 : 0)
+    }
     @AppStorage("islet.board") private var lanes = true
     @State private var editing: Item?
     var items: [Item] {

@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum Panel: String, Identifiable {
-    case settings, templates, search, task
+    case settings, templates, search, task, volume, intake
     var id: String { rawValue }
 }
 struct Workspace: View {
@@ -9,10 +9,12 @@ struct Workspace: View {
     @Environment(\.accessibilityReduceMotion) var reduce
     @Environment(\.dynamicTypeSize) var typeSize
     @State private var tab = 0
+    @State private var showVolumes = false
+    @State private var overdueFirst = false
     @State private var panel: Panel?
     @Namespace private var dock
     private let icons = ["house","books.vertical","rectangle.3.group","calendar"]
-    private let names = ["今日","书架","任务","日历"]
+    private let names = ["今日","书房","任务","日历"]
     @State private var landing = false
     var body: some View {
         NavigationStack(path:$library.path) {
@@ -22,9 +24,9 @@ struct Workspace: View {
                     masthead
                     Group {
                         switch tab {
-                        case 0: TodayView(panel:$panel,tab:$tab)
-                        case 1: PagesView()
-                        case 2: Board()
+                        case 0: TodayView(panel:$panel,tab:$tab,showVolumes:$showVolumes,overdueFirst:$overdueFirst)
+                        case 1: PagesView(showVolumes:$showVolumes,panel:$panel)
+                        case 2: Board(overdueFirst:overdueFirst)
                         default: Agenda()
                         }
                     }.id(tab).transition(reduce ? .opacity : .opacity.combined(with:.offset(y:14)))
@@ -34,7 +36,8 @@ struct Workspace: View {
             }.toolbar(.hidden,for:.navigationBar)
             .navigationDestination(for:UUID.self) { id in
                 if let binding = library.binding(id) { Editor(page:binding).id(id) }
-                else { ContentUnavailableView("页面已移入回收站",systemImage:"trash") }
+                else if let m = library.volumeBinding(id) { ManuscriptView(volume:m).id(id) }
+                else { ContentUnavailableView("此内容已移除",systemImage:"trash") }
             }
             .sheet(item:$panel) { value in
                 switch value {
@@ -42,6 +45,8 @@ struct Workspace: View {
                 case .settings: Preferences()
                 case .search: Finder()
                 case .task: NewTask()
+                case .volume: VolumeSetup()
+                case .intake: ImportSheet()
                 }
             }
             .onAppear {
@@ -50,9 +55,16 @@ struct Workspace: View {
                 landing = true
                 let route = ProcessInfo.processInfo.environment["ISLET_SCREEN"]
                 if route == "shelf" { tab = 1 }
+                if ["volume","desk","press","shelves","drafts"].contains(route ?? "") {
+                    let demo = Manuscript(title:"向海的日子",note:"沿海岸线，收集一路的风与光。",cover:0,goal:3000,order:library.book.pages.prefix(3).map(\.id))
+                    library.book.volumes = [demo]
+                    if route == "shelves" { tab = 1; showVolumes = true }
+                    else if route == "drafts", let p = library.book.pages.first { library.open(p.id) }
+                    else if route != "desk" { library.open(demo.id) }
+                }
                 if route == "board" { tab = 2 }
                 if route == "calendar" { tab = 3 }
-                if ["editor","large","dark","reader","keyboard"].contains(route ?? ""), var p = library.book.pages.first {
+                if ["editor","large","dark","reader","keyboard","quiet"].contains(route ?? ""), var p = library.book.pages.first {
                     if route == "large" {
                         p.title = "去海边的周末，带着相机沿着海岸线一直走到灯塔"
                         p.tags = "旅行 周末 计划清单 摄影 海边漫步"
@@ -92,7 +104,7 @@ struct Workspace: View {
     }
     func dockButton(_ i: Int) -> some View {
         Button {
-            withAnimation(reduce ? nil : .spring(duration:0.4,bounce:0.2)) { tab = i }
+            withAnimation(reduce ? nil : .spring(duration:0.4,bounce:0.2)) { overdueFirst = false; tab = i }
         } label: {
             VStack(spacing:5) {
                 Image(systemName:icons[i]).font(.system(size:19,weight:.medium)).symbolVariant(tab == i ? .fill : .none)
@@ -111,6 +123,8 @@ struct TodayView: View {
     @Environment(\.accessibilityReduceMotion) var reduce
     @Binding var panel: Panel?
     @Binding var tab: Int
+    @Binding var showVolumes: Bool
+    @Binding var overdueFirst: Bool
     @AppStorage("accent") private var accent = 0
     @State private var expanded = false
     @State private var selected: Item?
@@ -122,6 +136,7 @@ struct TodayView: View {
         ScrollView {
             VStack(alignment:.leading,spacing:22) {
                 panorama
+                WritingDesk(panel:$panel) { showVolumes = true; tab = 1 }
                 today
                 recent
             }.padding(.horizontal,19).padding(.top,7).padding(.bottom,26).frame(maxWidth:800)
@@ -137,7 +152,7 @@ struct TodayView: View {
                 LinearGradient(colors:[Color(rgb:0x0B2137).opacity(0.64),Color.black.opacity(0.02)],startPoint:.leading,endPoint:.trailing)
                 VStack(alignment:.leading,spacing:0) {
                     Text(day,format:.dateTime.month(.wide).weekday(.wide)).font(.subheadline.weight(.medium)).tracking(1)
-                    Text(day,format:.dateTime.day(.twoDigits)).font(.system(size:72,weight:.regular,design:.serif)).monospacedDigit()
+                    Text(day,format:.dateTime.day(.twoDigits)).font(.system(size:60,weight:.regular,design:.serif)).monospacedDigit()
                     Spacer(minLength:10)
                     HStack(spacing:9) {
                         Image(systemName:"pencil.line")
@@ -145,7 +160,7 @@ struct TodayView: View {
                         Image(systemName:"arrow.up.right").font(.caption.bold())
                     }.font(.subheadline.weight(.semibold))
                 }.padding(21).foregroundStyle(.white)
-            }.frame(minHeight:191).clipShape(RoundedRectangle(cornerRadius:23,style:.continuous))
+            }.frame(minHeight:166).clipShape(RoundedRectangle(cornerRadius:23,style:.continuous))
         }.buttonStyle(Bounce())
     }
     var today: some View {
@@ -159,7 +174,7 @@ struct TodayView: View {
                     .foregroundStyle(Color.dim).contentTransition(.numericText())
                 Spacer()
                 if overdue > 0 {
-                    Button("逾期 \(overdue)") { tab = 2 }.font(.caption.weight(.semibold)).foregroundStyle(Color.ember)
+                    Button("逾期 \(overdue)") { overdueFirst = true; tab = 2 }.font(.caption.weight(.semibold)).foregroundStyle(Color.ember)
                 }
                 Button { panel = .task } label: {
                     Image(systemName:"plus").font(.system(size:17,weight:.medium)).foregroundStyle(Color.ink).frame(width:32,height:32).background(Color.wash,in:Circle())
@@ -205,7 +220,7 @@ struct TodayView: View {
                         .foregroundStyle(star == showStar ? Color.ink : Color.dim)
                 }
                 Spacer()
-                Button { tab = 1 } label: { Label("全部",systemImage:"arrow.up.right").labelStyle(.iconOnly).foregroundStyle(Color.dim) }
+                Button { showVolumes = false; tab = 1 } label: { Label("全部",systemImage:"arrow.up.right").labelStyle(.iconOnly).foregroundStyle(Color.dim) }
             }
             if live.isEmpty {
                 Text(showStar ? "轻点页面上的书签来收藏" : "轻点下方加号，写下第一篇笔记").foregroundStyle(Color.dim).padding(14)
@@ -245,6 +260,9 @@ struct PageRow: View {
     }
 }
 struct PagesView: View {
+    @Binding var showVolumes: Bool
+    @Binding var panel: Panel?
+    @Environment(\.accessibilityReduceMotion) private var reduce
     @EnvironmentObject var library: Library
     @State private var filter = ""
     @State private var mode = 0
@@ -256,10 +274,34 @@ struct PagesView: View {
         ScrollView {
             VStack(alignment:.leading,spacing:16) {
                 HStack {
-                    Text("书架").font(.printTitle(32).bold()).foregroundStyle(Color.ink)
+                    ForEach([false,true],id:\.self) { selected in
+                        Button {
+                            withAnimation(reduce ? nil : .snappy) { showVolumes = selected }
+                        } label: {
+                            Text(selected ? "文集" : "页面").font(.printTitle(showVolumes == selected ? 28 : 21))
+                                .foregroundStyle(showVolumes == selected ? Color.ink : Color.dim).frame(minHeight:44)
+                        }.accessibilityAddTraits(showVolumes == selected ? .isSelected : [])
+                    }
                     Spacer()
-                    Button(grid ? "列表" : "画廊",systemImage:grid ? "list.bullet" : "square.grid.2x2") { withAnimation { grid.toggle() } }
+                    Button { panel = .intake } label: {
+                        Image(systemName:"square.and.arrow.down").frame(width:40,height:44)
+                    }.accessibilityLabel("导入文稿")
+                    if !showVolumes {
+                        Button { withAnimation(reduce ? nil : .snappy) { grid.toggle() } } label: {
+                            Image(systemName:grid ? "list.bullet" : "square.grid.2x2").frame(width:40,height:44)
+                        }.accessibilityLabel(grid ? "列表" : "画廊")
+                    }
                 }
+                if showVolumes {
+                    VolumeShelf()
+                } else {
+                    pageList(pages,tags,visible)
+                }
+            }.padding(18).frame(maxWidth:780)
+        }
+    }
+    @ViewBuilder
+    private func pageList(_ pages:[Page], _ tags:[String], _ visible:[Page]) -> some View {
                 Picker("显示",selection:$mode) {
                     Text("全部 \(pages.count)").tag(0); Text("收藏").tag(1); Text("顶层页面").tag(2)
                 }.pickerStyle(.segmented)
@@ -279,8 +321,8 @@ struct PagesView: View {
                             Button { library.open(p.id) } label: {
                                 VStack(alignment:.leading,spacing:10) {
                                     Cover(page:p).frame(height:86)
-                                    Text(p.name).lineLimit(1).font(.headline).padding(.horizontal,12)
-                                    Text(p.summary).lineLimit(2).font(.caption).foregroundStyle(.secondary).frame(height:36,alignment:.topLeading).padding(.horizontal,12).padding(.bottom,12)
+                                    Text(p.name).lineLimit(2).font(.headline).foregroundStyle(Color.ink).fixedSize(horizontal:false,vertical:true).padding(.horizontal,12)
+                                    Text(p.summary).lineLimit(2).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true).frame(minHeight:36,alignment:.topLeading).padding(.horizontal,12).padding(.bottom,12)
                                 }.background(Color.card).clipShape(RoundedRectangle(cornerRadius:18))
                             }.buttonStyle(Bounce())
                         }
@@ -288,8 +330,6 @@ struct PagesView: View {
                 } else {
                     LazyVStack(spacing:0) { ForEach(visible) { page in PageRow(page:page) } }
                 }
-            }.padding(18).frame(maxWidth:780)
-        }
     }
 }
 
@@ -300,7 +340,17 @@ struct Finder: View {
     var body: some View {
         NavigationStack {
             let matches = library.book.live.filter { $0.matches(query) }
-            List(matches) { page in
+            let volumes = library.book.volumes.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) || $0.note.localizedCaseInsensitiveContains(query) }
+            List {
+                ForEach(volumes) { volume in
+                    Button {
+                        dismiss()
+                        library.open(volume.id)
+                    } label: {
+                        Label("文集 · " + volume.name,systemImage:"books.vertical").font(.headline)
+                    }
+                }
+                ForEach(matches) { page in
                 Button {
                     dismiss()
                     library.open(page.id)
@@ -311,8 +361,9 @@ struct Finder: View {
                             .font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
                     }
                 }
+                }
             }.searchable(text:$query,placement:.navigationBarDrawer(displayMode:.always),prompt:"标题、标签或正文")
-                .overlay { if matches.isEmpty { ContentUnavailableView.search(text:query) } }
+                .overlay { if matches.isEmpty && volumes.isEmpty { ContentUnavailableView.search(text:query) } }
                 .navigationTitle("搜索").toolbar { Button("关闭") { dismiss() } }
         }
     }

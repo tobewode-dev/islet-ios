@@ -17,7 +17,7 @@ struct Preferences: View {
                     HStack(spacing:14) {
                         Image(systemName:"sailboat.fill").font(.title).foregroundStyle(.white).frame(width:60,height:60).background(Palette.at(accent).ink.gradient,in:RoundedRectangle(cornerRadius:16))
                         VStack(alignment:.leading,spacing:6) {
-                            Text("屿笺 · Islet 2.0").font(.headline)
+                            Text("屿笺 · Islet 3.0").font(.headline)
                             Text("\(library.book.live.count) 个页面 · \(library.book.tasks.count) 项待办").font(.subheadline).foregroundStyle(.secondary)
                         }
                     }.padding(.vertical,5)
@@ -82,8 +82,7 @@ struct Trash: View {
             .confirmationDialog("永久删除此页及其子页面？",isPresented:Binding(get:{selected != nil},set:{ if !$0 { selected = nil } }),titleVisibility:.visible) {
                 Button("永久删除",role:.destructive) {
                     if let p = selected {
-                        let ids = library.book.descendants(of:p.id)
-                        library.book.pages.removeAll { ids.contains($0.id) && $0.removed }
+                        library.book.eraseTrashed(p.id)
                     }
                 }
             }
