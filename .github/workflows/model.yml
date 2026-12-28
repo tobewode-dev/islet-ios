@@ -1,7 +1,7 @@
 name: Swift checks
 on:
   push:
-    branches: [main]
+    branches: [main, studio-v3]
     paths: ["Sources/**", "Tests/main.swift", ".github/workflows/model.yml"]
   workflow_dispatch:
 permissions:
