@@ -99,3 +99,42 @@ writing.pages += [sample,recovered]
 let reloaded = try JSONDecoder().decode(Book.self,from:JSONEncoder().encode(writing)).validated()
 precondition(reloaded == writing)
 print("Passed Islet 3.0 collection order, trash, import, draft, replacement and migration checks")
+
+// A hand-written 2.0 backup must decode even when new optional keys are absent.
+let oldJSON = """
+{"pages":[{"id":"12121212-1212-1212-1212-121212121212","title":"旧日","icon":"leaf",
+"cover":1,"tags":"手记","starred":true,"removed":false,"updated":50,"blocks":[
+{"id":"10101010-1010-1010-1010-101010101010","kind":"正文","text":"旧日的光","stage":"待开始"}]}]}
+"""
+let legacySpace = try JSONDecoder().decode(Book.self,from:Data(oldJSON.utf8)).validated()
+precondition(legacySpace.pages[0].title == "旧日" && legacySpace.pages[0].versions.isEmpty)
+precondition(legacySpace.pages[0].finished == nil && legacySpace.volumes.isEmpty)
+var shared = legacySpace
+let sharedID = shared.pages[0].id
+for label in ["甲","乙"] {
+    shared.create(Manuscript(title:label,order:[sharedID]))
+}
+shared.pages[0].blocks[0].text = "新版"
+precondition(shared.volumes.allSatisfy { shared.manuscriptMarkdown($0).contains("新版") })
+shared.volumes[0].exclude(sharedID)
+precondition(shared.pages.count == 1 && shared.volumes[1].order == [sharedID])
+shared.trash(sharedID)
+precondition(!shared.manuscriptMarkdown(shared.volumes[1]).contains("新版"))
+shared.restore(sharedID)
+shared.volumes.removeAll()
+precondition(shared.live.count == 1)
+var broken = writing
+broken.volumes[0].id = sample.id
+precondition((try? broken.validated()) == nil)
+broken = writing
+broken.volumes[0].goal = -100
+precondition((try? broken.validated()) == nil)
+broken = writing
+broken.volumes[0].cover = 50
+precondition((try? broken.validated()) == nil)
+let unfinishedCode = Page.importing("~~~\n  ab\n\ncd",name:"示例")
+precondition(unfinishedCode.blocks[0].kind == .code && unfinishedCode.blocks[0].text == "  ab\n\ncd")
+var repeated = Page(title:"正则符号",blocks:[Block(.text,".*🌕.*"),Block(.line,".*"),Block(.link,".*")])
+precondition(repeated.replaceText(".*",with:"月") == 2 && repeated.blocks.first?.text == "月🌕月")
+precondition(repeated.versions.count == 1 && repeated.versions[0].blocks[0].text == ".*🌕.*")
+print("Passed independent legacy fixture, shared pages, malformed metadata and literal substitution checks")

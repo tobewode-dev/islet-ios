@@ -61,7 +61,17 @@ struct Island: View {
     @Environment(\.accessibilityReduceMotion) var reduce
     var body: some View {
         GeometryReader { proxy in
-            if let photo = custom.flatMap({ UIImage(data:$0) }) ?? (PrintArt.plates.indices.contains(index) ? PrintArt.plates[index] : nil) {
+            if let data = custom, let photo = UIImage(data:data) {
+                // Keep the whole illustration (including any baked-in lettering) visible.
+                ZStack {
+                    Color.navy
+                    Image(uiImage:photo).resizable().scaledToFill()
+                        .frame(width:proxy.size.width,height:proxy.size.height).clipped().blur(radius:18).opacity(0.48)
+                    Image(uiImage:photo).resizable().scaledToFit()
+                        .frame(width:proxy.size.width,height:proxy.size.height)
+                }
+            } else if PrintArt.plates.indices.contains(index) {
+                let photo = PrintArt.plates[index]
                 Image(uiImage:photo).resizable().scaledToFill()
                     .frame(width:proxy.size.width,height:proxy.size.height,alignment:.center)
                     .scaleEffect(moving && !reduce && drift ? 1.065 : 1.001,anchor:.trailing)

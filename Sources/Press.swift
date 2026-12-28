@@ -91,8 +91,8 @@ struct PublishSheet: View {
     @MainActor private func render() async {
         output = nil
         let book = library.book
-        let volume = volume
-        let pages = pages
+        let volume = self.volume
+        let pages = self.pages
         if format == 1 {
             let value = volume.map { book.manuscriptMarkdown($0) } ?? pages.first?.markdown(in:book.live) ?? ""
             output = OutputFile(Data(value.utf8))
@@ -199,7 +199,7 @@ private final class PaperRenderer {
         let font = mono ? UIFont.monospacedSystemFont(ofSize:size,weight:.regular) :
             (UIFont(name:bold ? "SongtiSC-Bold" : "SongtiSC-Regular",size:size) ?? UIFont.systemFont(ofSize:size,weight:bold ? .bold : .regular))
         let value = NSAttributedString(string:string,attributes:[.font:font,.paragraphStyle:style,.foregroundColor:color ?? ink])
-        let setter = CTFramesetterCreateWithAttributedString(value)
+        let setter = CTFramesetterCreateWithAttributedString(value as CFAttributedString)
         var start = 0
         while start < value.length {
             if y + size * 2 > bottom { begin(context) }

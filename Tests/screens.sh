@@ -23,7 +23,7 @@ xcodebuild -project Islet.xcodeproj -scheme Islet -configuration Debug \
 xcrun simctl bootstatus "$device" -b
 xcrun simctl install "$device" build/Simulator/Build/Products/Debug-iphonesimulator/Islet.app
 xcrun simctl status_bar "$device" override --time "9:41" --batteryState charged --batteryLevel 100 || true
-for view in editor home shelf board calendar reader keyboard dark large quiet volume desk shelves drafts press; do
+for view in editor home shelf board calendar reader keyboard quiet volume desk shelves drafts press dark large; do
   echo "Rendering $view"
   if [[ "$view" = dark ]]; then xcrun simctl ui "$device" appearance dark; fi
   if [[ "$view" = large ]]; then

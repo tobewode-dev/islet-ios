@@ -2,7 +2,7 @@ name: Swift checks
 on:
   push:
     branches: [main, studio-v3]
-    paths: ["Sources/**", "Tests/main.swift", ".github/workflows/model.yml"]
+    paths: ["Sources/**", "Tests/main.swift", "Tests/project.py", "Islet.xcodeproj/**", ".github/workflows/model.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -14,6 +14,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Check project structure and shared scheme
+        run: python3 Tests/project.py
       - name: Parse sources and run workspace data checks
         run: |
           swiftc --version

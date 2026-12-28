@@ -107,20 +107,24 @@ struct Editor: View {
     var header: some View {
         VStack(alignment:.leading,spacing:0) {
             if page.hideCover != true {
-                Cover(page:page,animated:!reading)
-                    .frame(height:167).clipShape(RoundedRectangle(cornerRadius:19))
+                Group {
+                    if let data = page.coverImage,let photo = UIImage(data:data) {
+                        Image(uiImage:photo).resizable().scaledToFit().frame(maxWidth:.infinity,maxHeight:360)
+                    } else {
+                        Cover(page:page,animated:!reading).frame(height:167)
+                    }
+                }.clipShape(RoundedRectangle(cornerRadius:19))
                     .padding(.horizontal,18).padding(.top,8).padding(.bottom,21)
                     .onTapGesture { if !reading { panel = .details } }
             }
             Button { panel = .details } label: {
                 VStack(alignment:.leading,spacing:11) {
-                    HStack(spacing:8) {
-                        Image(systemName:page.icon).foregroundStyle(Color.ember)
-                        Text(page.updated,format:.dateTime.year().month().day())
-                        Circle().frame(width:3,height:3)
-                        Text("\(page.words) 字")
-                        if page.finished == true { Image(systemName:"checkmark.seal.fill").foregroundStyle(Color.ember).accessibilityLabel("定稿") }
-                        Spacer(minLength:1)
+                    TagWrap {
+                        Label {
+                            Text(page.updated,format:.dateTime.year().month().day())
+                        } icon: { Image(systemName:page.icon).foregroundStyle(Color.ember) }
+                        Text("·  \(page.words) 字")
+                        if page.finished == true { Label("定稿",systemImage:"checkmark.seal.fill").foregroundStyle(Color.ember) }
                         if !reading { Image(systemName:"pencil").font(.subheadline) }
                     }.font(.caption).foregroundStyle(Color.dim).fixedSize(horizontal:false,vertical:true)
                     Text(page.name)
@@ -145,7 +149,7 @@ struct Editor: View {
         }
     }
     var article: some View {
-        VStack(alignment:.leading,spacing:0) {
+        LazyVStack(alignment:.leading,spacing:0) {
             ForEach($page.blocks) { $b in
                 Paragraph(block:$b,focus:$focus,reading:reading,size:textSize,serif:serif,spacing:spacing,
                           plan:{ taskEdit = b },action:{ act($0,on:b.id) })
@@ -179,47 +183,47 @@ struct Editor: View {
                 Button { panel = .type } label: { Image(systemName:"textformat.size") }.accessibilityLabel("排版")
                 Button("退出专注") { withAnimation(motion) { quiet = false } }
             } else {
-            if !reading {
-                Button { page.starred.toggle() } label: {
-                    Image(systemName:page.starred ? "bookmark.fill" : "bookmark").foregroundStyle(page.starred ? Color.ember : .ink)
-                        .symbolEffect(.bounce,value:page.starred)
-                }.accessibilityLabel(page.starred ? "取消收藏" : "收藏")
-            } else {
-                Button("阅读排版",systemImage:"textformat.size") { panel = .type }
-                Button("目录",systemImage:"list.bullet.indent") { panel = .outline }
-            }
-            Button {
-                focus = nil
-                withAnimation(motion) { reading.toggle() }
-            } label: {
-                Image(systemName:reading ? "square.and.pencil" : "book").contentTransition(.symbolEffect(.replace))
-            }.accessibilityLabel(reading ? "编辑" : "沉浸阅读")
-            if !reading {
-                Menu {
-                    Button("专注写作",systemImage:"viewfinder") { withAnimation(motion) { quiet = true } }
-                    Button("查找与替换",systemImage:"magnifyingglass") { focus = nil; panel = .find }
-                    Button("历史文稿",systemImage:"clock.arrow.circlepath") { focus = nil; panel = .drafts }
-                    Button("收录到文集",systemImage:"books.vertical") { panel = .membership }
-                    Button(page.finished == true ? "改为草稿" : "标为定稿",systemImage:"checkmark.seal") { page.finished = page.finished != true }
-                    Divider()
-                    Button("标题、标签与封面",systemImage:"paintpalette") { panel = .details }
-                    Button("文字排版",systemImage:"textformat.size") { panel = .type }
-                    Button("拖动排序",systemImage:"arrow.up.arrow.down") { remember(); panel = .sort }
-                    Button("撤销上次块操作",systemImage:"arrow.uturn.backward") {
-                        if let old = history.popLast() { undo(old) }
-                    }.disabled(history.isEmpty)
-                    Divider()
-                    Button("导出 PDF 或 Markdown",systemImage:"doc.richtext") { focus = nil; panel = .publish }
-                    ShareLink(item:page.markdown(in:library.book.live)) { Label("分享 Markdown 文本",systemImage:"square.and.arrow.up") }
-                    Button("制作副本",systemImage:"doc.on.doc") { library.copy(page) }
-                    Menu("移动到",systemImage:"folder") {
-                        Button("工作区顶层") { page.parent = nil }
-                        let ids = library.book.descendants(of:page.id)
-                        ForEach(library.book.live.filter { !ids.contains($0.id) }) { p in Button(p.name) { page.parent = p.id } }
-                    }
-                    Button("移至回收站",systemImage:"trash",role:.destructive) { showingDelete = true }
-                } label: { Image(systemName:"ellipsis.circle") }.accessibilityLabel("页面操作")
-            }
+                if !reading {
+                    Button { page.starred.toggle() } label: {
+                        Image(systemName:page.starred ? "bookmark.fill" : "bookmark").foregroundStyle(page.starred ? Color.ember : .ink)
+                            .symbolEffect(.bounce,value:page.starred)
+                    }.accessibilityLabel(page.starred ? "取消收藏" : "收藏")
+                } else {
+                    Button("阅读排版",systemImage:"textformat.size") { panel = .type }
+                    Button("目录",systemImage:"list.bullet.indent") { panel = .outline }
+                }
+                Button {
+                    focus = nil
+                    withAnimation(motion) { reading.toggle() }
+                } label: {
+                    Image(systemName:reading ? "square.and.pencil" : "book").contentTransition(.symbolEffect(.replace))
+                }.accessibilityLabel(reading ? "编辑" : "沉浸阅读")
+                if !reading {
+                    Menu {
+                        Button("专注写作",systemImage:"viewfinder") { withAnimation(motion) { quiet = true } }
+                        Button("查找与替换",systemImage:"magnifyingglass") { focus = nil; panel = .find }
+                        Button("历史文稿",systemImage:"clock.arrow.circlepath") { focus = nil; panel = .drafts }
+                        Button("收录到文集",systemImage:"books.vertical") { panel = .membership }
+                        Button(page.finished == true ? "改为草稿" : "标为定稿",systemImage:"checkmark.seal") { page.finished = page.finished != true }
+                        Divider()
+                        Button("标题、标签与封面",systemImage:"paintpalette") { panel = .details }
+                        Button("文字排版",systemImage:"textformat.size") { panel = .type }
+                        Button("拖动排序",systemImage:"arrow.up.arrow.down") { remember(); panel = .sort }
+                        Button("撤销上次块操作",systemImage:"arrow.uturn.backward") {
+                            if let old = history.popLast() { undo(old) }
+                        }.disabled(history.isEmpty)
+                        Divider()
+                        Button("导出 PDF 或 Markdown",systemImage:"doc.richtext") { focus = nil; panel = .publish }
+                        ShareLink(item:page.markdown(in:library.book.live)) { Label("分享 Markdown 文本",systemImage:"square.and.arrow.up") }
+                        Button("制作副本",systemImage:"doc.on.doc") { library.copy(page) }
+                        Menu("移动到",systemImage:"folder") {
+                            Button("工作区顶层") { page.parent = nil }
+                            let ids = library.book.descendants(of:page.id)
+                            ForEach(library.book.live.filter { !ids.contains($0.id) }) { p in Button(p.name) { page.parent = p.id } }
+                        }
+                        Button("移至回收站",systemImage:"trash",role:.destructive) { showingDelete = true }
+                    } label: { Image(systemName:"ellipsis.circle") }.accessibilityLabel("页面操作")
+                }
             }
         }
     }

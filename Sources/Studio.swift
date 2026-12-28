@@ -11,7 +11,15 @@ struct BindingArt: View {
         ZStack {
             RoundedRectangle(cornerRadius:7).fill(Color(rgb:0xD4C6AB)).offset(x:2,y:3)
             RoundedRectangle(cornerRadius:7).fill(Color(rgb:0xFFF8E7)).offset(x:1,y:1.5)
-            Island(index:volume.cover,moving:animated,custom:volume.image)
+            Island(index:volume.cover,moving:animated)
+                .overlay {
+                    if let data = volume.image,let photo = UIImage(data:data) {
+                        ZStack {
+                            Color.navy
+                            Image(uiImage:photo).resizable().scaledToFit().padding(.leading,10).padding(.trailing,4)
+                        }
+                    }
+                }
                 .overlay {
                     HStack(spacing:0) {
                         Rectangle().fill(.black.opacity(0.27)).frame(width:5)
@@ -20,7 +28,11 @@ struct BindingArt: View {
                         Spacer()
                     }
                 }
-                .overlay { RoundedRectangle(cornerRadius:3).stroke(Color.white.opacity(0.5),lineWidth:0.7).padding(7).padding(.leading,4) }
+                .overlay {
+                    if volume.image == nil {
+                        RoundedRectangle(cornerRadius:3).stroke(Color.white.opacity(0.5),lineWidth:0.7).padding(7).padding(.leading,4)
+                    }
+                }
                 .clipShape(RoundedRectangle(cornerRadius:6))
         }
         .aspectRatio(0.75,contentMode:.fit)
@@ -70,31 +82,33 @@ struct WritingDesk: View {
                     Button("全部文集",systemImage:"chevron.right",action:showAll)
                         .labelStyle(.titleOnly).font(.subheadline.weight(.medium))
                 }
-                Button { library.open(m.id) } label: {
-                    HStack(spacing:19) {
-                        if !size.isAccessibilitySize {
-                            BindingArt(volume:m,animated:true).frame(width:75,height:100).rotationEffect(.degrees(-4))
-                        }
-                        VStack(alignment:.leading,spacing:10) {
-                            Text(m.name).font(.printTitle(21).bold()).lineLimit(2).foregroundStyle(Color.ink)
-                            Text("\(pages.count) 篇  ·  \(pages.filter { $0.finished == true }.count) 篇定稿")
-                                .font(.caption).foregroundStyle(Color.dim)
-                            GoalStrip(words:pages.reduce(0) { $0 + $1.words },goal:m.goal)
-                        }
-                    }.padding(18).contentShape(Rectangle())
-                }.buttonStyle(Bounce()).multilineTextAlignment(.leading)
-                if let active {
-                    Divider().padding(.horizontal,16)
-                    Button { library.openChapter(active.id,in:m.id) } label: {
-                        HStack(spacing:8) {
-                            Image(systemName:"pencil.line").foregroundStyle(Color.ember)
-                            Text("接着写").foregroundStyle(Color.dim)
-                            Text(active.name).lineLimit(1).foregroundStyle(Color.ink)
-                            Spacer(minLength:0)
-                            Image(systemName:"arrow.up.right")
-                        }.font(.subheadline).frame(minHeight:44).padding(.horizontal,18).padding(.bottom,4)
-                    }.buttonStyle(Bounce())
-                }
+                VStack(spacing:0) {
+                    Button { library.open(m.id) } label: {
+                        HStack(spacing:19) {
+                            if !size.isAccessibilitySize {
+                                BindingArt(volume:m,animated:true).frame(width:75,height:100).rotationEffect(.degrees(-4))
+                            }
+                            VStack(alignment:.leading,spacing:10) {
+                                Text(m.name).font(.printTitle(21).bold()).lineLimit(2).foregroundStyle(Color.ink)
+                                Text("\(pages.count) 篇  ·  \(pages.filter { $0.finished == true }.count) 篇定稿")
+                                    .font(.caption).foregroundStyle(Color.dim)
+                                GoalStrip(words:pages.reduce(0) { $0 + $1.words },goal:m.goal)
+                            }
+                        }.padding(18).contentShape(Rectangle())
+                    }.buttonStyle(Bounce()).multilineTextAlignment(.leading)
+                    if let active {
+                        Divider().padding(.horizontal,16)
+                        Button { library.openChapter(active.id,in:m.id) } label: {
+                            HStack(spacing:8) {
+                                Image(systemName:"pencil.line").foregroundStyle(Color.ember)
+                                Text("接着写").foregroundStyle(Color.dim)
+                                Text(active.name).lineLimit(1).foregroundStyle(Color.ink)
+                                Spacer(minLength:0)
+                                Image(systemName:"arrow.up.right")
+                            }.font(.subheadline).frame(minHeight:44).padding(.horizontal,18).padding(.bottom,4)
+                        }.buttonStyle(Bounce())
+                    }
+                }.folio()
             }
             .padding(.top,2)
         } else {

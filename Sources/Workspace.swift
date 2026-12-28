@@ -260,6 +260,7 @@ struct PageRow: View {
     }
 }
 struct PagesView: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Binding var showVolumes: Bool
     @Binding var panel: Panel?
     @Environment(\.accessibilityReduceMotion) private var reduce
@@ -278,7 +279,7 @@ struct PagesView: View {
                         Button {
                             withAnimation(reduce ? nil : .snappy) { showVolumes = selected }
                         } label: {
-                            Text(selected ? "文集" : "页面").font(.printTitle(showVolumes == selected ? 28 : 21))
+                            Text(selected ? "文集" : "页面").font(.printTitle(showVolumes == selected ? 28 : 21)).dynamicTypeSize(...DynamicTypeSize.xxLarge)
                                 .foregroundStyle(showVolumes == selected ? Color.ink : Color.dim).frame(minHeight:44)
                         }.accessibilityAddTraits(showVolumes == selected ? .isSelected : [])
                     }
@@ -302,34 +303,34 @@ struct PagesView: View {
     }
     @ViewBuilder
     private func pageList(_ pages:[Page], _ tags:[String], _ visible:[Page]) -> some View {
-                Picker("显示",selection:$mode) {
-                    Text("全部 \(pages.count)").tag(0); Text("收藏").tag(1); Text("顶层页面").tag(2)
-                }.pickerStyle(.segmented)
-                ScrollView(.horizontal) {
-                    HStack {
-                        ForEach([""]+tags,id:\.self) { tag in
-                            Button(tag.isEmpty ? "所有标签" : "#"+tag) { filter = tag }
-                                .buttonStyle(.borderedProminent).tint(filter == tag ? Color.navy : Color.dim)
-                                .buttonBorderShape(.capsule)
-                        }
-                    }
-                }.scrollIndicators(.hidden)
-                if visible.isEmpty { ContentUnavailableView("暂无页面",systemImage:"doc",description:Text("试试其他筛选条件，或轻点下方加号新建。")) }
-                else if grid {
-                    LazyVGrid(columns:[GridItem(.adaptive(minimum:145),spacing:12)],spacing:12) {
-                        ForEach(visible) { p in
-                            Button { library.open(p.id) } label: {
-                                VStack(alignment:.leading,spacing:10) {
-                                    Cover(page:p).frame(height:86)
-                                    Text(p.name).lineLimit(2).font(.headline).foregroundStyle(Color.ink).fixedSize(horizontal:false,vertical:true).padding(.horizontal,12)
-                                    Text(p.summary).lineLimit(2).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true).frame(minHeight:36,alignment:.topLeading).padding(.horizontal,12).padding(.bottom,12)
-                                }.background(Color.card).clipShape(RoundedRectangle(cornerRadius:18))
-                            }.buttonStyle(Bounce())
-                        }
-                    }
-                } else {
-                    LazyVStack(spacing:0) { ForEach(visible) { page in PageRow(page:page) } }
+        Picker("显示",selection:$mode) {
+            Text("全部 \(pages.count)").tag(0); Text("收藏").tag(1); Text("顶层页面").tag(2)
+        }.pickerStyle(.segmented)
+        ScrollView(.horizontal) {
+            HStack {
+                ForEach([""]+tags,id:\.self) { tag in
+                    Button(tag.isEmpty ? "所有标签" : "#"+tag) { filter = tag }
+                        .buttonStyle(.borderedProminent).tint(filter == tag ? Color.navy : Color.dim)
+                        .buttonBorderShape(.capsule)
                 }
+            }
+        }.scrollIndicators(.hidden)
+        if visible.isEmpty { ContentUnavailableView("暂无页面",systemImage:"doc",description:Text("试试其他筛选条件，或轻点下方加号新建。")) }
+        else if grid {
+            LazyVGrid(columns:[GridItem(.adaptive(minimum:typeSize.isAccessibilitySize ? 265 : 145),spacing:12)],spacing:12) {
+                ForEach(visible) { p in
+                    Button { library.open(p.id) } label: {
+                        VStack(alignment:.leading,spacing:10) {
+                            Cover(page:p).frame(height:86)
+                            Text(p.name).lineLimit(2).font(.headline).foregroundStyle(Color.ink).fixedSize(horizontal:false,vertical:true).padding(.horizontal,12)
+                            Text(p.summary).lineLimit(2).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true).frame(minHeight:36,alignment:.topLeading).padding(.horizontal,12).padding(.bottom,12)
+                        }.background(Color.card).clipShape(RoundedRectangle(cornerRadius:18))
+                    }.buttonStyle(Bounce())
+                }
+            }
+        } else {
+            LazyVStack(spacing:0) { ForEach(visible) { page in PageRow(page:page) } }
+        }
     }
 }
 
@@ -351,16 +352,16 @@ struct Finder: View {
                     }
                 }
                 ForEach(matches) { page in
-                Button {
-                    dismiss()
-                    library.open(page.id)
-                } label: {
-                    VStack(alignment:.leading,spacing:6) {
-                        Label(page.name,systemImage:page.icon).font(.headline)
-                        Text(page.blocks.first { $0.text.localizedCaseInsensitiveContains(query) }?.text ?? page.summary)
-                            .font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+                    Button {
+                        dismiss()
+                        library.open(page.id)
+                    } label: {
+                        VStack(alignment:.leading,spacing:6) {
+                            Label(page.name,systemImage:page.icon).font(.headline)
+                            Text(page.blocks.first { $0.text.localizedCaseInsensitiveContains(query) }?.text ?? page.summary)
+                                .font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+                        }
                     }
-                }
                 }
             }.searchable(text:$query,placement:.navigationBarDrawer(displayMode:.always),prompt:"标题、标签或正文")
                 .overlay { if matches.isEmpty && volumes.isEmpty { ContentUnavailableView.search(text:query) } }

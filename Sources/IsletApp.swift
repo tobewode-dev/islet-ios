@@ -26,6 +26,13 @@ final class Library: ObservableObject {
         let directory = URL.applicationSupportDirectory.appendingPathComponent("Islet", isDirectory:true)
         url = directory.appendingPathComponent("Space.json")
         book = Book(pages:[])
+        #if DEBUG && targetEnvironment(simulator)
+        if ProcessInfo.processInfo.environment["ISLET_SCREEN"] != nil {
+            writable = false
+            book = Book.demo
+            return
+        }
+        #endif
         do {
             try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:true)
             if FileManager.default.fileExists(atPath:url.path) {
@@ -162,9 +169,12 @@ extension Library {
         open(value.id)
     }
     func addChapter(_ value: Page, to id: UUID) {
-        guard let volume = volumeBinding(id) else { return }
-        volume.wrappedValue.include(value.id)
-        volume.wrappedValue.lastChapter = value.id
-        add(value)
+        var next = book
+        guard let index = next.volumes.firstIndex(where:{ $0.id == id }) else { return }
+        next.pages.insert(value,at:0)
+        next.volumes[index].include(value.id)
+        next.volumes[index].lastChapter = value.id
+        book = next
+        open(value.id)
     }
 }
